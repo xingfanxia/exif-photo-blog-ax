@@ -12,6 +12,34 @@ import { AI_TEXT_AUTO_GENERATED_FIELDS } from '@/app/config';
 import { PhotoFormData } from '../form';
 import { Tags } from '@/tag';
 
+export interface GeneratedAiText {
+  title?: string
+  caption?: string
+  tags?: string
+  semantic?: string
+  titleZh?: string
+  captionZh?: string
+  tagsZh?: string
+  semanticZh?: string
+}
+
+export const mergeGeneratedAiText = (
+  formData: Partial<PhotoFormData>,
+  ai: GeneratedAiText,
+): Partial<PhotoFormData> => ({
+  ...formData,
+  title: formData.title || ai.title,
+  caption: formData.caption || ai.caption,
+  tags: formData.tags || ai.tags,
+  semanticDescription:
+    formData.semanticDescription || ai.semantic,
+  titleZh: formData.titleZh || ai.titleZh,
+  captionZh: formData.captionZh || ai.captionZh,
+  tagsZh: formData.tagsZh || ai.tagsZh,
+  semanticDescriptionZh:
+    formData.semanticDescriptionZh || ai.semanticZh,
+});
+
 export const generateAiImageQueries = async ({
   imageBase64,
   textFieldsToGenerate = [],
@@ -24,62 +52,43 @@ export const generateAiImageQueries = async ({
   existingTitle?: string
   uniqueTags: Tags
   isBatch?: boolean
-}): Promise<{
-  title?: string
-  caption?: string
-  tags?: string
-  semantic?: string
-  // FORK: bilingual (Simplified-Chinese) siblings; tags as CSV like `tags`.
-  titleZh?: string
-  captionZh?: string
-  tagsZh?: string
-  semanticZh?: string
-  error?: string
-}> => {
-  if (imageBase64) {
-    try {
-      const { query, schema } = getAiImageQuerySchema(
-        textFieldsToGenerate,
-        existingTitle,
-        uniqueTags,
-      );
-      // PLOG-15: the object query returns a FACET classification for tags; the
-      // text fields keep their bilingual siblings. Collapse facets → the CSV
-      // tags/tagsZh callers persist (vocabulary-defined zh for facet tags).
-      const r = await generateOpenAiImageObjectQuery(
-        imageBase64,
-        query,
-        schema,
-        isBatch,
-      ) as FacetClassification & {
-        title?: string
-        caption?: string
-        semantic?: string
-        title_zh?: string | null
-        caption_zh?: string | null
-        semantic_zh?: string | null
-      };
-      const { tags, tagsZh } = facetsToTags(r);
-      return {
-        ...(r.title && { title: r.title }),
-        ...(r.caption && { caption: r.caption }),
-        ...(tags.length > 0 && { tags: tags.join(', ') }),
-        ...(r.semantic && { semantic: r.semantic }),
-        ...(r.title_zh && { titleZh: r.title_zh }),
-        ...(r.caption_zh && { captionZh: r.caption_zh }),
-        ...(tagsZh.length > 0 && { tagsZh: tagsZh.join(', ') }),
-        ...(r.semantic_zh && { semanticZh: r.semantic_zh }),
-      };
-    } catch (e: any) {
-      return {
-        error: e.message,
-      };
-    }
-  } else {
-    return {
-      error: 'No image provided',
-    };
+}): Promise<GeneratedAiText> => {
+  if (!imageBase64) {
+    throw new Error('No image provided');
   }
+
+  const { query, schema } = getAiImageQuerySchema(
+    textFieldsToGenerate,
+    existingTitle,
+    uniqueTags,
+  );
+  // PLOG-15: the object query returns a FACET classification for tags; the
+  // text fields keep their bilingual siblings. Collapse facets → the CSV
+  // tags/tagsZh callers persist (vocabulary-defined zh for facet tags).
+  const r = await generateOpenAiImageObjectQuery(
+    imageBase64,
+    query,
+    schema,
+    isBatch,
+  ) as FacetClassification & {
+    title?: string
+    caption?: string
+    semantic?: string
+    title_zh?: string | null
+    caption_zh?: string | null
+    semantic_zh?: string | null
+  };
+  const { tags, tagsZh } = facetsToTags(r);
+  return {
+    ...(r.title && { title: r.title }),
+    ...(r.caption && { caption: r.caption }),
+    ...(tags.length > 0 && { tags: tags.join(', ') }),
+    ...(r.semantic && { semantic: r.semantic }),
+    ...(r.title_zh && { titleZh: r.title_zh }),
+    ...(r.caption_zh && { captionZh: r.caption_zh }),
+    ...(tagsZh.length > 0 && { tagsZh: tagsZh.join(', ') }),
+    ...(r.semantic_zh && { semanticZh: r.semantic_zh }),
+  };
 };
 
 export const addAiTextToFormData = async ({
@@ -95,16 +104,7 @@ export const addAiTextToFormData = async ({
   existingTags?: string
   uniqueTags: Tags
 }): Promise<Partial<PhotoFormData>> => {
-  const {
-    title: aiTitle,
-    caption: aiCaption,
-    tags: aiTags,
-    semantic,
-    titleZh,
-    captionZh,
-    tagsZh,
-    semanticZh,
-  } = await generateAiImageQueries({
+  const generatedAiText = await generateAiImageQueries({
     imageBase64,
     textFieldsToGenerate: getAiTextFieldsToGenerate(
       AI_TEXT_AUTO_GENERATED_FIELDS,
@@ -116,16 +116,5 @@ export const addAiTextToFormData = async ({
     uniqueTags,
   });
 
-  return {
-    ...formData,
-    title: formData?.title || aiTitle,
-    caption: formData?.caption || aiCaption,
-    tags: formData?.tags || aiTags,
-    semanticDescription: semantic,
-    // FORK: bilingual siblings (no existing-value guard — these are new fields).
-    titleZh,
-    captionZh,
-    tagsZh,
-    semanticDescriptionZh: semanticZh,
-  };
+  return mergeGeneratedAiText(formData, generatedAiText);
 };

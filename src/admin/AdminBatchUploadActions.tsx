@@ -67,66 +67,70 @@ export default function AdminBatchUploadActions({
 
   const router = useRouter();
 
-  const addedUploadCount = useRef(0);
+  const addedUploadUrls = useRef(new Set<string>());
   const addUploadUrls = async (
     urls: string[],
     titles: string[],
     isFinalBatch: boolean,
   ) => {
     const { tags, favorite, excludeFromFeeds, hidden } = formData;
-    try {
-      const stream = await addUploadsAction({
-        uploadUrls: urls,
-        uploadTitles: titles,
-        ...showBulkSettings && {
-          albumTitles: albumTitles?.split(','),
-          tags,
-          favorite,
-          excludeFromFeeds,
-          hidden,
-        },
-        takenAtLocal: generateLocalPostgresString(),
-        takenAtNaiveLocal: generateLocalNaivePostgresString(),
-        shouldRevalidateAllKeysAndPaths: isFinalBatch,
-      });
-      for await (const data of readStreamableValue(stream)) {
-        setButtonText(
-          `Adding ${addedUploadCount.current + 1} of ${uploadUrls.length}`,
-        );
-        setUrlAddStatuses(current => {
-          const update = current.map(status =>
-            status.url === data?.url
-              ? {
-                ...status,
-                // Prevent status regressions
-                status: status.status !== 'added' ? data.status : 'added',
-                statusMessage: data.statusMessage,
-                progress: data.progress,
-              }
-              : status,
-          );
-          addedUploadCount.current = update
-            .filter(({ status }) => status === 'added')
-            .length;
-          return update;
-        });
-        setAddingProgress((current = 0) => {
-          const updatedProgress = (
-            (
-              ((addedUploadCount.current || 1) - 1) +
-              (data?.progress ?? 0)
-            ) /
-            uploadUrls.length
-          ) * 0.95;
-          // Prevent out-of-order updates causing progress to go backwards
-          return Math.max(current, updatedProgress);
-        });
+    const stream = await addUploadsAction({
+      uploadUrls: urls,
+      uploadTitles: titles,
+      ...showBulkSettings && {
+        albumTitles: albumTitles?.split(','),
+        tags,
+        favorite,
+        excludeFromFeeds,
+        hidden,
+      },
+      takenAtLocal: generateLocalPostgresString(),
+      takenAtNaiveLocal: generateLocalNaivePostgresString(),
+      shouldRevalidateAllKeysAndPaths: isFinalBatch,
+    });
+    for await (const data of readStreamableValue(stream)) {
+      if (data?.status === 'added') {
+        addedUploadUrls.current.add(data.url);
       }
-    } catch (e: any) {
-      setIsAdding(false);
-      setButtonText('Try Again');
-      setAddingProgress(undefined);
-      setActionErrorMessage(e);
+      const currentUploadNumber = addedUploadUrls.current.size +
+        (data?.status === 'added' ? 0 : 1);
+      setButtonText(
+        `Adding ${currentUploadNumber} of ${uploadUrls.length}`,
+      );
+      setUrlAddStatuses(current => current.map(status =>
+        status.url === data?.url
+          ? {
+            ...status,
+            // Prevent status regressions
+            status: status.status !== 'added' ? data.status : 'added',
+            statusMessage: data.statusMessage,
+            progress: data.progress,
+          }
+          : status,
+      ));
+      setAddingProgress((current = 0) => {
+        const completedBeforeCurrent = data?.status === 'added'
+          ? Math.max(addedUploadUrls.current.size - 1, 0)
+          : addedUploadUrls.current.size;
+        const updatedProgress = (
+          (
+            completedBeforeCurrent +
+            (data?.progress ?? 0)
+          ) /
+          uploadUrls.length
+        ) * 0.95;
+        // Prevent out-of-order updates causing progress to go backwards
+        return Math.max(current, updatedProgress);
+      });
+    }
+
+    const incompleteUrls = urls.filter(url =>
+      !addedUploadUrls.current.has(url));
+    if (incompleteUrls.length > 0) {
+      throw new Error(
+        'Upload processing did not add ' +
+        pluralize(incompleteUrls.length, 'photo'),
+      );
     }
   };
 
@@ -200,12 +204,27 @@ export default function AdminBatchUploadActions({
                 // eslint-disable-next-line max-len
                 if (confirm(`Are you sure you want to add all ${uploadUrls.length} uploads?`)) {
                   setIsAdding(true);
-                  setUrlAddStatuses(current => current.map((url, index) => ({
-                    ...url,
-                    status: index === 0 ? 'adding' : 'waiting',
-                  })));
-                  const uploadsToAdd = uploadUrls.slice();
-                  const titlesToAdd = uploadTitles.slice();
+                  setActionErrorMessage('');
+                  let isFirstPendingUpload = true;
+                  setUrlAddStatuses(current => current.map(upload => {
+                    if (addedUploadUrls.current.has(upload.url)) {
+                      return { ...upload, status: 'added' };
+                    }
+                    const status = isFirstPendingUpload
+                      ? 'adding'
+                      : 'waiting';
+                    isFirstPendingUpload = false;
+                    return { ...upload, status };
+                  }));
+                  const uploadsPending = uploadUrls
+                    .map((url, index) => ({
+                      url,
+                      title: uploadTitles[index],
+                    }))
+                    .filter(({ url }) => !addedUploadUrls.current.has(url));
+                  const uploadsToAdd = uploadsPending.map(({ url }) => url);
+                  const titlesToAdd = uploadsPending
+                    .map(({ title }) => title);
                   try {
                     while (uploadsToAdd.length > 0) {
                       const nextBatch = uploadsToAdd
@@ -222,14 +241,19 @@ export default function AdminBatchUploadActions({
                     setAddingProgress(1);
                     setIsAdding(false);
                     setIsAddingComplete(true);
+                    updateAdminData?.({ uploadsCount: 0 });
                     await onBatchActionComplete?.();
-                    await sleep(1000).then(() =>
-                      router.push(PATH_ADMIN_PHOTOS));
+                    await sleep(1000).then(() => {
+                      router.push(PATH_ADMIN_PHOTOS);
+                      router.refresh();
+                    });
                   } catch (e: any) {
                     setAddingProgress(undefined);
                     setIsAdding(false);
                     setButtonText('Try Again');
-                    setActionErrorMessage(e);
+                    setActionErrorMessage(
+                      e instanceof Error ? e.message : String(e),
+                    );
                   }
                 }
               }}

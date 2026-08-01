@@ -80,7 +80,6 @@ const processFile = async (filePath: string, uniqueTags: Tags) => {
     uniqueTags,
     isBatch: true,
   });
-  if (ai.error) { throw new Error(`AI: ${ai.error}`); }
 
   const nowIso = new Date().toISOString();
   const form: Partial<PhotoFormData> = {

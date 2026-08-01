@@ -63,7 +63,10 @@ import {
   AI_CONTENT_GENERATION_ENABLED,
   BLUR_ENABLED,
 } from '@/app/config';
-import { generateAiImageQueries } from './ai/server';
+import {
+  generateAiImageQueries,
+  mergeGeneratedAiText,
+} from './ai/server';
 import { createStreamableValue } from '@ai-sdk/rsc';
 import {
   convertUploadToPhoto,
@@ -150,11 +153,19 @@ const addUpload = async ({
     imageResizedBase64,
     shouldStripGpsData,
     fileBytes,
+    error,
   } = await extractImageDataFromBlobPath(url, {
     includeInitialPhotoFields: true,
     generateBlurData: BLUR_ENABLED,
     generateResizedImage: AI_CONTENT_GENERATION_ENABLED,
   });
+
+  if (error) {
+    throw new Error(error);
+  }
+  if (!formDataFromExif || !fileBytes) {
+    throw new Error(`Could not extract image data from ${url}`);
+  }
 
   if (formDataFromExif) {
     if (AI_CONTENT_GENERATION_ENABLED) {
@@ -167,35 +178,33 @@ const addUpload = async ({
 
     const uniqueTags = _uniqueTags || await getUniqueTags();
 
-    const {
-      title: aiTitle,
-      caption: aiCaption,
-      tags: aiTags,
-      semantic,
-    } = await generateAiImageQueries({
-      imageBase64: imageResizedBase64,
-      textFieldsToGenerate: getAiTextFieldsToGenerate(
-        AI_TEXT_AUTO_GENERATED_FIELDS,
-        Boolean(title),
-        Boolean(caption),
-        Boolean(tags),
-      ),
-      existingTitle: title,
-      uniqueTags,
-    });
+    const textFieldsToGenerate = getAiTextFieldsToGenerate(
+      AI_TEXT_AUTO_GENERATED_FIELDS,
+      Boolean(title),
+      Boolean(caption),
+      Boolean(tags),
+    );
+    const generatedAiText =
+      AI_CONTENT_GENERATION_ENABLED && textFieldsToGenerate.length > 0
+        ? await generateAiImageQueries({
+          imageBase64: imageResizedBase64,
+          textFieldsToGenerate,
+          existingTitle: title,
+          uniqueTags,
+        })
+        : {};
 
-    const form: Partial<PhotoFormData> = {
+    const form = mergeGeneratedAiText({
       ...formDataFromExif,
-      title: title || aiTitle,
-      caption: caption || aiCaption,
-      tags: tags || aiTags,
+      title,
+      caption,
+      tags,
       excludeFromFeeds,
       hidden,
       favorite,
-      semanticDescription: semantic,
       takenAt: formDataFromExif.takenAt || takenAtLocal,
       takenAtNaive: formDataFromExif.takenAtNaive || takenAtNaiveLocal,
-    };
+    }, generatedAiText);
 
     onStreamUpdate?.('Transferring to photo storage');
 
@@ -298,16 +307,15 @@ export const addUploadsAction = async ({
             },
           });
         };
+        if (shouldRevalidateAllKeysAndPaths) {
+          after(revalidateAllKeysAndPaths);
+        }
+        stream.done();
       } catch (error: any) {
         // eslint-disable-next-line max-len
         stream.error(`${error.message} (${addedUploadUrls.length} of ${uploadUrls.length} photos successfully added)`);
       }
-      stream.done();
     })();
-
-    if (shouldRevalidateAllKeysAndPaths) {
-      after(revalidateAllKeysAndPaths);
-    }
 
     return stream.value;
   });
@@ -626,17 +634,17 @@ export const syncPhotoAction = async (
           }
         }
 
-        const {
-          title: atTitle,
-          caption: aiCaption,
-          tags: aiTags,
-          semantic: aiSemanticDescription,
-        } = await generateAiImageQueries({
-          imageBase64: imageResizedBase64,
-          textFieldsToGenerate: photo.updateStatus?.isMissingAiTextFields ?? [],
-          isBatch,
-          uniqueTags,
-        });
+        const textFieldsToGenerate =
+          photo.updateStatus?.isMissingAiTextFields ?? [];
+        const generatedAiText =
+          AI_CONTENT_GENERATION_ENABLED && textFieldsToGenerate.length > 0
+            ? await generateAiImageQueries({
+              imageBase64: imageResizedBase64,
+              textFieldsToGenerate,
+              isBatch,
+              uniqueTags,
+            })
+            : {};
 
         const formDataFromPhoto = convertPhotoToFormData(photo);
 
@@ -660,16 +668,13 @@ export const syncPhotoAction = async (
         });
 
         const photoFormDbInsert =
-          await convertFormDataToPhotoDbInsertAndLookupRecipeTitle({
-            ...formDataFromPhoto,
-            ...formDataFromExif,
-            ...!BLUR_ENABLED && { blurData: undefined },
-            ...!photo.title && { title: atTitle },
-            ...!photo.caption && { caption: aiCaption },
-            ...photo.tags.length === 0 && { tags: aiTags },
-            ...!photo.semanticDescription &&
-              { semanticDescription: aiSemanticDescription },
-          });
+          await convertFormDataToPhotoDbInsertAndLookupRecipeTitle(
+            mergeGeneratedAiText({
+              ...formDataFromPhoto,
+              ...formDataFromExif,
+              ...!BLUR_ENABLED && { blurData: undefined },
+            }, generatedAiText),
+          );
 
         await updatePhoto(photoFormDbInsert)
           .then(async () => {

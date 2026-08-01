@@ -1,6 +1,7 @@
 import {
   deleteFilesWithPrefix,
   getFileNamePartsFromStorageUrl,
+  getSignedUrlForUrl,
 } from '@/platforms/storage';
 import { convertFormDataToPhotoDbInsert } from '@/photo/form';
 import {
@@ -75,12 +76,22 @@ export const extractImageDataFromBlobPath = async (
   let shouldStripGpsData = false;
   let error: string | undefined;
 
+  let fetchUrl = url;
   const fileBytes = blobPath
-    ? await fetch(url, { cache: 'no-store' }).then(res => res.arrayBuffer())
-      .catch(e => {
-        error = `Error fetching image from ${url}: "${e.message}"`;
+    ? await (async () => {
+      try {
+        fetchUrl = await getSignedUrlForUrl(url, 'GET');
+        const response = await fetch(fetchUrl, { cache: 'no-store' });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return response.arrayBuffer();
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        error = `Error fetching image from ${url}: "${message}"`;
         return undefined;
-      })
+      }
+    })()
     : undefined;
 
   try {
@@ -128,8 +139,8 @@ export const extractImageDataFromBlobPath = async (
 
   if (error) { console.log(error); }
 
-  const colorFields = updateColorFields
-    ? await getColorFieldsForPhotoForm(url)
+  const colorFields = updateColorFields && fileBytes && !error
+    ? await getColorFieldsForPhotoForm(fetchUrl)
     : undefined;
 
   return {

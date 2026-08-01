@@ -27,7 +27,7 @@ export default function AdminPhotosTable({
   revalidatePhoto,
   photoIdsSyncing = [],
   hasAiTextGeneration,
-  dateType = 'createdAt',
+  dateType = 'takenAt',
   canEdit = true,
   canSync,
   canDelete = true,
@@ -41,7 +41,7 @@ export default function AdminPhotosTable({
   revalidatePhoto?: RevalidatePhoto
   photoIdsSyncing?: string[]
   hasAiTextGeneration: boolean
-  dateType?: 'createdAt' | 'updatedAt'
+  dateType?: 'takenAt' | 'createdAt' | 'updatedAt'
   canEdit?: boolean
   canSync?: boolean
   canDelete?: boolean

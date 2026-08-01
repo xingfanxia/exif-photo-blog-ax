@@ -50,12 +50,15 @@ const mapWithLimit = async <T, R>(
 ): Promise<R[]> => {
   const results: R[] = new Array(items.length);
   let cursor = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (cursor < items.length) {
-      const index = cursor++;
-      results[index] = await fn(items[index]);
-    }
-  });
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (cursor < items.length) {
+        const index = cursor++;
+        results[index] = await fn(items[index]);
+      }
+    },
+  );
   await Promise.all(workers);
   return results;
 };
@@ -95,11 +98,10 @@ const backfillPhoto = async (
       uniqueTags,
       isBatch: true,
     });
-    if (ai.error) { throw new Error(ai.error); }
 
-    // PLOG-15: persist the bilingual `_zh` siblings too (the worker dropped them
+    // PLOG-15: persist bilingual `_zh` siblings too (the worker dropped them
     // before the bilingual era). CSV → JSON array text via the shared helper
-    // the photo insert uses (the typed `query` wrapper takes primitives).
+    // used by photo insert (the typed `query` wrapper takes primitives).
     const toDbArray = (csv?: string): string | null =>
       csv
         ? convertArrayToJson(

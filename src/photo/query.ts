@@ -700,11 +700,18 @@ const needsAiTextWhereClauses =
     ? AI_TEXT_AUTO_GENERATED_FIELDS
       .map(field => {
         switch (field) {
-          case 'title': return `(title <> '') IS NOT TRUE`;
-          case 'caption': return `(caption <> '') IS NOT TRUE`;
+          case 'title':
+            return `((title <> '') IS NOT TRUE OR
+              (title_zh <> '') IS NOT TRUE)`;
+          case 'caption':
+            return `((caption <> '') IS NOT TRUE OR
+              (caption_zh <> '') IS NOT TRUE)`;
           case 'tags':
-            return `(tags IS NULL OR json_array_length(tags) = 0)`;
-          case 'semantic': return `(semantic_description <> '') IS NOT TRUE`;
+            return `(tags IS NULL OR json_array_length(tags) = 0 OR
+              tags_zh IS NULL OR json_array_length(tags_zh) = 0)`;
+          case 'semantic':
+            return `((semantic_description <> '') IS NOT TRUE OR
+              (semantic_description_zh <> '') IS NOT TRUE)`;
         }
       })
     : [];
