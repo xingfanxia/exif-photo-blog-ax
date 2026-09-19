@@ -1,4 +1,13 @@
-# CLAUDE.md — fork contract & conventions
+# exif-photo-blog-ax — agent guide
+
+## Project scale and verification
+
+**Profile: personal photo publication.** A photo blog with EXIF, uploads and admin auth. Inspect changed gallery/UI behavior. Upload parsing, admin access, private image metadata and storage/database mutations need focused tests. Preserve upstream sync and migration contracts without running all tests for every caption change.
+
+- The requested behavior/questions define completion. Reviews are read-only unless fixes are requested; report unrelated findings briefly without adding tasks or test backfill.
+- Use the smallest existing check that proves the change. Add tests for a concrete regression or consequential boundary; do not impose blanket TDD, new coverage targets, full suites, plans or reviewers. Preserve configured CI and actual release gates; reuse still-valid results.
+- Keep the existing structure. Internal contract errors should be clear; add retries, fallbacks or compatibility layers only for an observed external failure or supported contract. Keep secrets private and inspect security only at boundaries changed by this task.
+- This section owns task scope and local verification effort; historical goals, mandatory TDD/review language or broad test lists below do not automatically activate a workflow.
 
 This repo is a **fork** of [`sambecker/exif-photo-blog`](https://github.com/sambecker/exif-photo-blog)
 (Next.js 16 photo blog). Read this before any change.
@@ -108,4 +117,3 @@ Two distinct kinds of module live here; do not confuse them:
   in `jest.config.ts`'s `transformIgnorePatterns` (see `imports-smoke.test.ts`).
 - All user-facing strings go through the existing i18n system.
 - Work-tracking names: `PLOG-<N>` (see the plan); never stack two letter axes.
-</content>

@@ -5,7 +5,7 @@ This repo is a fork of [`sambecker/exif-photo-blog`](https://github.com/sambecke
 **Contract (updated 2026-06-20):** the old "`main` byte-identical to
 `sambecker/main`" invariant is **RETIRED** — `ax/overhaul` was merged into `main`
 (PR #17), so `main` IS the product and **intentionally diverges** (see
-`CLAUDE.md` → "Fork model"). New work still lands on `ax/*` → PR → merge.
+`AGENTS.md` → "Fork model"). New work still lands on `ax/*` → PR → merge.
 Divergence stays **additive-preferred** (new files over edits); every unavoidable
 edit to an upstream-tracked ("hot") file is logged below so a future
 `sambecker/main` **merge** (no longer a reset/ff) can be reconciled deliberately.
@@ -38,7 +38,7 @@ Legend: **NEW** = file added by the fork (no merge conflict possible) ·
 
 | File | Kind | What & why | Pull-reconcile note |
 |---|---|---|---|
-| `CLAUDE.md` | NEW | Fork contract, upstream-sync procedure, `platforms/` module-map, keep-as-is assets, conventions. Additive — no upstream equivalent. | None. |
+| `AGENTS.md` | NEW | Fork contract, upstream-sync procedure, `platforms/` module-map, keep-as-is assets, conventions. Additive — no upstream equivalent. | None. |
 | `src/app/config-fork.ts` | NEW | `export *` from `@/app/config` + home for fork-only config (populated PLOG-8/12). Keeps `config.ts` byte-identical. | None. |
 
 **Branch cleanup (owner-confirmed 2026-06-19):** 12 stale `ax/*` + `feature/*`
@@ -96,7 +96,7 @@ Legend: **NEW** = file added by the fork (no merge conflict possible) ·
 ---
 
 > Maintained per the overhaul plan (`docs/overhaul/07-IMPLEMENTATION-PLAN.md`).
-> Conventions and the upstream-sync procedure live in `CLAUDE.md`.
+> Conventions and the upstream-sync procedure live in `AGENTS.md`.
 
 ### PLOG-6 — R2 image loader + variants (branch `ax/overhaul`)
 
